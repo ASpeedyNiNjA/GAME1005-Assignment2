@@ -8,29 +8,74 @@ public:
 	virtual void Draw(S3D_Renderer* renderer) {}
 };
 
+Vector3 ShadeSpiralSphere(S3D_Fragment fragment, const S3D_UniformData& uniform)
+{
+	return fragment.bc;
+}
+
 // Screen-space gradient
 class Demo1 : public Demo
 {
 public:
+	void Load(S3D_Renderer* renderer) final
+	{
+		S3D_LoadMeshSphere(&sphere);
+
+		S3D_CameraLookAt(&camera,
+			{ 0.0f, 0.0f, 10.0f },
+			Vector3Zeros,
+			Vector3UnitY);
+
+		S3D_CameraPerspective(&camera, 90.0f,
+			renderer->width / (float)renderer->height,
+			0.01f, 1000.0f);
+
+		startTime = (float)GetTime();
+	}
+
+	void Unload(S3D_Renderer* renderer) final
+	{
+		S3D_UnloadMesh(&sphere);
+	}
+
 	void Update(S3D_Renderer* renderer) final
 	{
-		float t = sinf(GetTime()) * 0.5f + 0.5f;
-		//Color color = WHITE;
-		//color.g++; // "Overflow"  -- wraps from highest (255) to lowest (0)
-		//color.g--; // "Underflow" -- wraps from lowest (0) to 255 (highest)
-		// If you pass a value less than 0.0 or greater than 1.0 to ColorFromNormalized, expect problems!
-		for (int x = 0; x < renderer->width; x++)
-		{
-			for (int y = 0; y < renderer->height; y++)
-			{
-				float u = x / (float)(renderer->width  - 1);
-				float v = y / (float)(renderer->height - 1);
-				Color color = ColorFromNormalized({ u, v, t, 1.0f });
-				S3D_SetPixelColor(renderer->color_buffer, x, y, color);
-			}
-		}
+		S3D_ClearColor(renderer, BLACK);
+		S3D_ClearDepth(renderer, 1.0f);
+
+		float elapsed = (float)GetTime() - startTime;
+		float t = fmodf(elapsed, 3.0f) / 3.0f;
+
+		// Spiral inward over three seconds
+		float radius = 13.0f * (1.0f - t);
+		float angle = t * 4.0f * PI;
+
+		float x = cosf(angle) * radius;
+		float y = sinf(angle) * radius;
+
+		Matrix world =
+			MatrixScale(1.4f, 1.4f, 1.4f) *
+			MatrixTranslate(x, y, 0.0f);
+
+		Matrix view = S3D_CameraViewMatrix(camera);
+		Matrix proj = S3D_CameraProjMatrix(camera);
+
+		S3D_UniformData uniform{};
+		uniform.world = world;
+		uniform.normal =
+			MatrixTranspose(MatrixInvert(Matrix3x3(world)));
+		uniform.mvp = world * view * proj;
+
+		S3D_DrawMesh(renderer, sphere, uniform,
+			ShadeSpiralSphere);
 	}
+
+private:
+	S3D_Mesh sphere;
+	S3D_Camera camera;
+	float startTime = 0.0f;
 };
+
 
 // NDC circle
 class Demo2 : public Demo
