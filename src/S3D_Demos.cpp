@@ -170,6 +170,8 @@ Vector3 ShadePhong(S3D_Fragment fragment,
 		fabsf(N.z)
 	};
 
+
+
 	// Ambient lighting: 0.25
 	Vector3 ambient = baseColor * 0.25f;
 
@@ -201,6 +203,70 @@ Vector3 ShadePhong(S3D_Fragment fragment,
 		(1.0f * specularAmount * attenuation);
 
 	return ambient + diffuse + specular;
+}
+
+
+
+Vector3 ShadeSpotlight(S3D_Fragment fragment,
+	const S3D_UniformData& uniform)
+{
+	Vector3 N = Vector3Normalize(fragment.n);
+
+	// Spotlight position and direction.
+	Vector3 lightPosition = { 0.0f, 8.0f, 0.0f };
+	Vector3 lightDirection = { 0.0f, -1.0f, 0.0f };
+
+	// Direction from the light to the surface.
+	Vector3 toFragment = fragment.p - lightPosition;
+	float distance = Vector3Length(toFragment);
+
+	if (distance >= 10.0f)
+		return Vector3Zeros;
+
+	Vector3 rayDirection = Vector3Normalize(toFragment);
+
+	// 45-degree spotlight cutoff.
+	float cutoff = cosf(45.0f * DEG2RAD);
+	float theta = Vector3DotProduct(
+		rayDirection, lightDirection);
+
+	if (theta < cutoff)
+		return Vector3Zeros;
+
+	// Distance attenuation.
+	float attenuation = 1.0f / (1.0f + 0.05f * distance * distance);
+
+	// Diffuse illumination.
+	Vector3 L = Vector3Normalize(
+		lightPosition - fragment.p);
+
+	float diffuse = fmaxf(
+		Vector3DotProduct(N, L), 0.0f);
+
+	// Add specular highlights.
+	Vector3 cameraPosition = { 0.0f, 0.0f, 10.0f };
+	Vector3 V = Vector3Normalize(
+		cameraPosition - fragment.p);
+
+	Vector3 R =
+		2.0f * Vector3DotProduct(N, L) * N - L;
+
+	float specular = 0.0f;
+	if (diffuse > 0.0f)
+	{
+		specular = powf(
+			fmaxf(Vector3DotProduct(R, V), 0.0f),
+			24.0f);
+	}
+
+	// Purple crystal material.
+	Vector3 materialColor = { 0.5f, 0.3f, 1.0f };
+
+	Vector3 color =
+		materialColor * diffuse * attenuation +
+		Vector3Ones * specular * attenuation;
+
+	return color;
 }
 
 
@@ -267,70 +333,63 @@ private:
 };
 
 
+
 class Demo4 : public Demo
 {
 public:
-	
 	void Load(S3D_Renderer* renderer) final
 	{
-		triangle_vertices.resize(3);
-		triangle_vertices[0] = {  0.0f, 0.5f, 0.0f };
-		triangle_vertices[1] = { -0.5f, -0.5f, 0.0f };
-		triangle_vertices[2] = {  0.5f, -0.5f, 0.0f };
+		S3D_LoadMeshObj(&mesh,
+			"./assets/meshes/spotlight_crystal.obj");
 
-		plane_vertices.resize(4);
-		plane_vertices[0] = {  0.75f,  0.75f, 0.0f };	// top-right
-		plane_vertices[1] = { -0.75f,  0.75f, 0.0f };	// top-left
-		plane_vertices[2] = { -0.75f, -0.75f, 0.0f };	// bottom-left
-		plane_vertices[3] = {  0.75f, -0.75f, 0.0f };	// bottom-right
+		S3D_CameraLookAt(&camera,
+			{ 0.0f, 0.0f, 10.0f },
+			Vector3Zeros,
+			Vector3UnitY);
 
-		plane_indices.resize(6);
-		plane_indices[0] = 0;
-		plane_indices[1] = 1;
-		plane_indices[2] = 2;
-		plane_indices[3] = 0;
-		plane_indices[4] = 2;
-		plane_indices[5] = 3;
-
-		S3D_LoadMeshSphere(&sphere);
+		S3D_CameraPerspective(&camera, 90.0f,
+			renderer->width / (float)renderer->height,
+			0.01f, 1000.0f);
 	}
 
 	void Unload(S3D_Renderer* renderer) final
 	{
-		triangle_vertices.clear();
-		plane_vertices.clear();
-		S3D_LoadMeshSphere(&sphere);
+		S3D_UnloadMesh(&mesh);
 	}
 
 	void Update(S3D_Renderer* renderer) final
 	{
 		S3D_ClearColor(renderer, BLACK);
+		S3D_ClearDepth(renderer, 1.0f);
 
-		Matrix rotation = MatrixScale(0.25f, 0.25f, 0.25f) * MatrixRotateZ(100.0f * DEG2RAD * GetTime()) * MatrixRotateY(10.0f * DEG2RAD * GetTime());
-		for (size_t i = 0; i < sphere.indices.size(); i += 3)
-		{
-			uint16_t index0 = sphere.indices[i + 0];
-			uint16_t index1 = sphere.indices[i + 1];
-			uint16_t index2 = sphere.indices[i + 2];
+		// Slow rotation to show the lighting on each face.
+		float time = (float)GetTime();
 
-			Vector3 ndc0 = sphere.positions[index0];
-			Vector3 ndc1 = sphere.positions[index1];
-			Vector3 ndc2 = sphere.positions[index2];
+		Matrix world =
+			MatrixScale(2.0f, 2.0f, 2.0f) *
+			MatrixRotateY(time * 0.4f);
 
-			ndc0 *= rotation;
-			ndc1 *= rotation;
-			ndc2 *= rotation;
+		Matrix view = S3D_CameraViewMatrix(camera);
+		Matrix proj = S3D_CameraProjMatrix(camera);
 
-			S3D_DrawTriangleWireframes(renderer, ndc0, ndc1, ndc2, RED);
-		}
+		S3D_UniformData uniform{};
+		uniform.world = world;
+		uniform.normal =
+			MatrixTranspose(MatrixInvert(Matrix3x3(world)));
+		uniform.mvp = world * view * proj;
+
+		uniform.light_position = { 0.0f, 8.0f, 0.0f };
+		uniform.light_color = Vector3Ones;
+
+		S3D_DrawMesh(renderer, mesh, uniform,
+			ShadeSpotlight);
 	}
 
 private:
-	std::vector<Vector3> triangle_vertices;
-	std::vector<Vector3> plane_vertices;
-	std::vector<uint16_t> plane_indices;
-	S3D_Mesh sphere;
+	S3D_Mesh mesh;
+	S3D_Camera camera;
 };
+
 
 Vector3 ShadePlanet(S3D_Fragment fragment,
 	const S3D_UniformData& uniform)
