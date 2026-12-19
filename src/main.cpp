@@ -130,7 +130,7 @@ void AppDrawDemosList(App* app)
 
 		Rectangle rec;
 		rec.width = 160.0f;
-		rec.height = 100.0f;
+		rec.height = 160.0f;
 		rec.x = 10.0f;
 		rec.y = GetScreenHeight() - rec.height;
 		GuiListView(rec, GetDemoNames(), &scroll, &demo_index);
@@ -163,15 +163,17 @@ const char* GetDemoName(int demo_index)
 	return demo_name;
 }
 
+
 const char* GetDemoNames()
 {
 	static const char* demo_names =
-		"01: Screen-Space Gradient;"
-		"02: NDC Circle;"
-		"03: Screen-Space;"
-		"04: Wireframes;"
-		"05: MVP;"
-		"06: Rasterization";
-	
+		"01: Barycentric Spiral Sphere;"
+		"02: Rotating Diffuse Cube;"
+		"03: Phong Point Lighting;"
+		"04: Crystal Spotlight;"
+		"05: Animated Solar System;"
+		"06: Original Rasterization Demo";
+
 	return demo_names;
 }
+
