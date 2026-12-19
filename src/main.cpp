@@ -33,8 +33,28 @@ int main()
 	App app{};
 	AppInit(&app);
 	
+	//Code to change demos with keyboard input 1-5
 	while (!WindowShouldClose())
 	{
+		int new_demo = app.demo_index;
+
+		if (IsKeyPressed(KEY_ONE))   new_demo = 0;
+		if (IsKeyPressed(KEY_TWO))   new_demo = 1;
+		if (IsKeyPressed(KEY_THREE)) new_demo = 2;
+		if (IsKeyPressed(KEY_FOUR))  new_demo = 3;
+		if (IsKeyPressed(KEY_FIVE))  new_demo = 4;
+
+		if (new_demo != app.demo_index)
+		{
+			app.demos[app.demo_index]->Unload(&app.renderer);
+
+			app.demo_index = new_demo;
+
+			app.demos[app.demo_index]->Load(&app.renderer);
+
+			SetWindowTitle(GetDemoName(app.demo_index));
+		}
+
 		Demo* demo = app.demos[app.demo_index];
 		demo->Update(&app.renderer);
 		ImageFlipVertical(&app.renderer.color_buffer);

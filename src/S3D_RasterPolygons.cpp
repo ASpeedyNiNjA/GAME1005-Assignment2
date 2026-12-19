@@ -124,7 +124,11 @@ void S3D_DrawMesh(S3D_Renderer* renderer, const S3D_Mesh& mesh, S3D_UniformData 
 				else continue;
 
 				Vector3 position = v0.position * bc.x + v1.position * bc.y + v2.position * bc.z;
-				Vector3 normal = v0.position * bc.x + v1.position * bc.y + v2.position * bc.z;
+				Vector3 normal = Vector3Normalize(
+					v0.normal * bc.x +
+					v1.normal * bc.y +
+					v2.normal * bc.z
+				);
 				Vector2 tcoord = v0.tcoord * bc.x + v1.tcoord * bc.y + v2.tcoord * bc.z;
 
 				S3D_Fragment fragment{};
