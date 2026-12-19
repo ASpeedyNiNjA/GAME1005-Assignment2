@@ -147,35 +147,125 @@ private:
 	S3D_Camera camera;
 };
 
+
+Vector3 ShadePhong(S3D_Fragment fragment,
+	const S3D_UniformData& uniform)
+{
+	// Surface normal and direction toward the light.
+	Vector3 N = Vector3Normalize(fragment.n);
+	Vector3 lightVector = uniform.light_position - fragment.p;
+
+	float distance = Vector3Length(lightVector);
+	Vector3 L = Vector3Normalize(lightVector);
+
+	// Point-light radius: 10 units.
+	float attenuation = 1.0f - distance / 10.0f;
+	attenuation = fmaxf(attenuation, 0.0f);
+	attenuation *= attenuation;
+
+	// Colour the model based on its normals.
+	Vector3 baseColor = {
+		fabsf(N.x),
+		fabsf(N.y),
+		fabsf(N.z)
+	};
+
+	// Ambient lighting: 0.25
+	Vector3 ambient = baseColor * 0.25f;
+
+	// Diffuse lighting: 0.75
+	float diffuseAmount =
+		fmaxf(Vector3DotProduct(N, L), 0.0f);
+
+	Vector3 diffuse =
+		baseColor * (0.75f * diffuseAmount * attenuation);
+
+	// Specular lighting: 1.0
+	Vector3 cameraPosition = { 0.0f, 0.0f, 10.0f };
+	Vector3 V = Vector3Normalize(cameraPosition - fragment.p);
+
+	// Reflection direction.
+	Vector3 R = 2.0f * Vector3DotProduct(N, L) * N - L;
+
+	float specularAmount = 0.0f;
+
+	if (diffuseAmount > 0.0f)
+	{
+		specularAmount = powf(
+			fmaxf(Vector3DotProduct(R, V), 0.0f),
+			32.0f);
+	}
+
+	Vector3 specular =
+		uniform.light_color *
+		(1.0f * specularAmount * attenuation);
+
+	return ambient + diffuse + specular;
+}
+
+
 // Lab 3
 class Demo3 : public Demo
 {
 public:
+	void Load(S3D_Renderer* renderer) final
+	{
+		S3D_LoadMeshObj(&mesh, "./assets/meshes/head.obj");
+
+		S3D_CameraLookAt(&camera,
+			{ 0.0f, 0.0f, 10.0f },
+			Vector3Zeros,
+			Vector3UnitY);
+
+		S3D_CameraPerspective(&camera, 90.0f,
+			renderer->width / (float)renderer->height,
+			0.01f, 1000.0f);
+	}
+
+	void Unload(S3D_Renderer* renderer) final
+	{
+		S3D_UnloadMesh(&mesh);
+	}
+
 	void Update(S3D_Renderer* renderer) final
 	{
 		S3D_ClearColor(renderer, BLACK);
+		S3D_ClearDepth(renderer, 1.0f);
 
-		S3D_Rectangle rec{};
-		rec.min.x = renderer->width * 0.4f;
-		rec.min.y = renderer->height * 0.4f;
-		rec.max.x = renderer->width * 0.6f;
-		rec.max.y = renderer->height * 0.6f;
+		float time = (float)GetTime();
 
-		S3D_DrawLineX(renderer, 100, 0, renderer->width - 1, RED);
-		S3D_DrawLineY(renderer, 100, 0, renderer->height - 1, GREEN);
-		S3D_DrawRectangle(renderer, rec, BLUE);
-		S3D_DrawRectangleLines(renderer, rec, MAGENTA);
+		// Animate light from Y = +10 to Y = -10.
+		// Cosine is a sine wave with a phase offset.
+		Vector3 lightPosition = {
+			0.0f,
+			10.0f * cosf(time),
+			5.0f
+		};
 
-		Vector2i mouse = S3D_GetMousePosition(renderer);
-		S3D_DrawLine(renderer, renderer->width / 2, renderer->height / 2, mouse.x, mouse.y, MAROON, PURPLE);
+		Matrix world = MatrixScale(3.0f, 3.0f, 3.0f);
 
-		int radius = 5;
-		if (S3D_CheckScreenContainsCircle(renderer, mouse.x, mouse.y, radius))
-		{
-			S3D_DrawCircle(renderer, mouse.x, mouse.y, 5, VIOLET);
-		}
+		Matrix view = S3D_CameraViewMatrix(camera);
+		Matrix proj = S3D_CameraProjMatrix(camera);
+
+		S3D_UniformData uniform{};
+
+		uniform.world = world;
+		uniform.normal =
+			MatrixTranspose(MatrixInvert(Matrix3x3(world)));
+
+		uniform.mvp = world * view * proj;
+
+		uniform.light_position = lightPosition;
+		uniform.light_color = Vector3Ones;
+
+		S3D_DrawMesh(renderer, mesh, uniform, ShadePhong);
 	}
+
+private:
+	S3D_Mesh mesh;
+	S3D_Camera camera;
 };
+
 
 class Demo4 : public Demo
 {
