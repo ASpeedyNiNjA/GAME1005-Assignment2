@@ -242,64 +242,172 @@ private:
 	S3D_Mesh sphere;
 };
 
+Vector3 ShadePlanet(S3D_Fragment fragment,
+	const S3D_UniformData& uniform)
+{
+	Vector3 N = Vector3Normalize(fragment.n);
+	Vector3 L = Vector3Normalize(
+		uniform.light_position - fragment.p);
+
+	float diffuse = fmaxf(Vector3DotProduct(N, L), 0.0f);
+
+	// Ambient lighting keeps the dark sides visible.
+	float brightness = 0.25f + diffuse * 0.75f;
+
+	return uniform.light_color * brightness;
+}
+
+Vector3 ShadeSun(S3D_Fragment fragment,
+	const S3D_UniformData& uniform)
+{
+	return uniform.light_color;
+}
+
 class Demo5 : public Demo
 {
 public:
-
 	void Load(S3D_Renderer* renderer) final
 	{
-		S3D_LoadMeshPlane(&plane);
 		S3D_LoadMeshSphere(&sphere);
-		S3D_LoadMeshObj(&head, "./assets/meshes/head.obj");
 
-		S3D_CameraLookAt(&camera, { 75.0f, 60.0f, 45.0f }, Vector3Zeros, Vector3UnitY);
-		S3D_CameraPerspective(&camera, 90.0f, renderer->width / (float)renderer->height, 0.01f, 1000.0f);
+		S3D_CameraLookAt(&camera,
+			{ 0.0f, 0.0f, 10.0f },
+			Vector3Zeros,
+			Vector3UnitY);
+
+		S3D_CameraPerspective(&camera, 70.0f,
+			renderer->width / (float)renderer->height,
+			0.01f, 1000.0f);
 	}
 
 	void Unload(S3D_Renderer* renderer) final
 	{
-		S3D_UnloadMesh(&plane);
 		S3D_UnloadMesh(&sphere);
-		S3D_UnloadMesh(&head);
+	}
+
+	void DrawBody(S3D_Renderer* renderer,
+		Matrix view, Matrix proj,
+		Vector3 position, float size,
+		Vector3 color, bool glowing = false)
+	{
+		Matrix world =
+			MatrixScale(size, size, size) *
+			MatrixTranslate(position.x, position.y, position.z);
+
+		S3D_UniformData uniform{};
+		uniform.world = world;
+		uniform.normal =
+			MatrixTranspose(MatrixInvert(Matrix3x3(world)));
+		uniform.mvp = world * view * proj;
+		uniform.light_position = Vector3Zeros;
+		uniform.light_color = color;
+
+		S3D_DrawMesh(renderer, sphere, uniform,
+			glowing ? ShadeSun : ShadePlanet);
+	}
+
+	void DrawOrbit(S3D_Renderer* renderer,
+		Matrix view, Matrix proj, float radius)
+	{
+		const int segments = 96;
+
+		for (int i = 0; i < segments; i++)
+		{
+			float a = 2.0f * PI * i / segments;
+			float b = 2.0f * PI * (i + 1) / segments;
+
+			Vector3 p0 = {
+				cosf(a) * radius,
+				sinf(a) * radius,
+				0.0f
+			};
+
+			Vector3 p1 = {
+				cosf(b) * radius,
+				sinf(b) * radius,
+				0.0f
+			};
+
+			Vector3 ndc0 = MatrixPerspectiveDivide(p0, view * proj);
+			Vector3 ndc1 = MatrixPerspectiveDivide(p1, view * proj);
+
+			Vector2i s0 = S3D_NDCToScreen(renderer, ndc0);
+			Vector2i s1 = S3D_NDCToScreen(renderer, ndc1);
+
+			S3D_DrawLine(renderer,
+				s0.x, s0.y, s1.x, s1.y, DARKGRAY);
+		}
 	}
 
 	void Update(S3D_Renderer* renderer) final
 	{
 		S3D_ClearColor(renderer, BLACK);
-		S3D_CameraUpdate(&camera, 50.0f, 50.0f);
+		S3D_ClearDepth(renderer, 1.0f);
+
+		float time = (float)GetTime();
 
 		Matrix view = S3D_CameraViewMatrix(camera);
 		Matrix proj = S3D_CameraProjMatrix(camera);
-		float time = GetTime();
 
-		{
-			float sun_radius = 5.0f;
-			Matrix world = MatrixScale(sun_radius, sun_radius, sun_radius);
-			Matrix mvp = world * view * proj;
-			S3D_DrawMeshWireframes(renderer, head, mvp, ORANGE);
-		}
-		
-		{
-			float mercury_radius = 0.5f;
-			float rotation_speed = 1.0f / 117.0f;
-			float orbit_speed = 1.0f / 0.5f;
-			Vector3 translation = Vector3UnitX * 10.0f;
-			Color color = RED;
+		// Draw orbital paths.
+		DrawOrbit(renderer, view, proj, 2.0f);
+		DrawOrbit(renderer, view, proj, 3.2f);
+		DrawOrbit(renderer, view, proj, 4.5f);
 
-			Matrix scale = MatrixScale(mercury_radius, mercury_radius, mercury_radius);
-			Matrix self_rotation = MatrixRotateZ(rotation_speed * time);
-			Matrix orbit_radius = MatrixTranslate(translation.x, translation.y, translation.z);
-			Matrix orbit_rotation = MatrixRotateY(orbit_speed * time);
-			Matrix world = scale * self_rotation * orbit_radius * orbit_rotation;
-			Matrix mvp = world * view * proj;
-			S3D_DrawMeshWireframes(renderer, sphere, mvp, color);
-		}
+		// Pulsating golden star.
+		float pulse = 0.65f + sinf(time * 3.0f) * 0.07f;
+
+		DrawBody(renderer, view, proj,
+			Vector3Zeros, pulse,
+			{ 1.0f, 0.75f, 0.12f }, true);
+
+		// Red planet.
+		Vector3 redPosition = {
+			cosf(time * 1.2f) * 2.0f,
+			sinf(time * 1.2f) * 2.0f,
+			0.0f
+		};
+
+		DrawBody(renderer, view, proj,
+			redPosition, 0.3f,
+			{ 1.0f, 0.2f, 0.15f });
+
+		// Blue planet.
+		Vector3 bluePosition = {
+			cosf(time * 0.65f + 1.5f) * 3.2f,
+			sinf(time * 0.65f + 1.5f) * 3.2f,
+			0.0f
+		};
+
+		DrawBody(renderer, view, proj,
+			bluePosition, 0.45f,
+			{ 0.15f, 0.5f, 1.0f });
+
+		// Moon orbiting the blue planet.
+		Vector3 moonPosition = {
+			bluePosition.x + cosf(time * 3.0f) * 0.75f,
+			bluePosition.y + sinf(time * 3.0f) * 0.75f,
+			0.0f
+		};
+
+		DrawBody(renderer, view, proj,
+			moonPosition, 0.12f,
+			{ 0.8f, 0.8f, 0.9f });
+
+		// Purple outer planet.
+		Vector3 purplePosition = {
+			cosf(time * 0.35f + 3.0f) * 4.5f,
+			sinf(time * 0.35f + 3.0f) * 4.5f,
+			0.0f
+		};
+
+		DrawBody(renderer, view, proj,
+			purplePosition, 0.38f,
+			{ 0.7f, 0.3f, 1.0f });
 	}
 
 private:
-	S3D_Mesh plane;
 	S3D_Mesh sphere;
-	S3D_Mesh head;
 	S3D_Camera camera;
 };
 
