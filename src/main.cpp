@@ -2,12 +2,12 @@
 
 enum DemoType
 {
-	DEMO_01_GRADIENT,
-	DEMO_02_CIRCLE,
-	DEMO_03_SCREEN_SPACE,
-	DEMO_04_WIREFRAMES,
-	DEMO_05_MVP,
-	DEMO_06_RASTERIZATION,
+	DEMO_01_Barycentric_Spiral_Sphere,
+	DEMO_02_Rotating_Diffuse_Cube,
+	DEMO_03_Phong_Point_Lighting,
+	DEMO_04_Crystal_Spotlight,
+	DEMO_05_Animated_Solar_System,
+	DEMO_06_Original_Rasterization_Demo,
 	DEMO_TYPE_COUNT
 };
 
@@ -92,15 +92,15 @@ void AppInit(App* app)
 
 	{
 		Demo** demos = app->demos;
-		demos[DEMO_01_GRADIENT] = new Demo1;
-		demos[DEMO_02_CIRCLE] = new Demo2;
-		demos[DEMO_03_SCREEN_SPACE] = new Demo3;
-		demos[DEMO_04_WIREFRAMES] = new Demo4;
-		demos[DEMO_05_MVP] = new Demo5;
-		demos[DEMO_06_RASTERIZATION] = new Demo6;
+		demos[DEMO_01_Barycentric_Spiral_Sphere] = new Demo1;
+		demos[DEMO_02_Rotating_Diffuse_Cube] = new Demo2;
+		demos[DEMO_03_Phong_Point_Lighting] = new Demo3;
+		demos[DEMO_04_Crystal_Spotlight] = new Demo4;
+		demos[DEMO_05_Animated_Solar_System] = new Demo5;
+		demos[DEMO_06_Original_Rasterization_Demo] = new Demo6;
 	}
 
-	app->demo_index = DEMO_06_RASTERIZATION;
+	app->demo_index = DEMO_01_Barycentric_Spiral_Sphere;
 	app->demos[app->demo_index]->Load(&app->renderer);
 	SetWindowTitle(GetDemoName(app->demo_index));
 }
@@ -137,11 +137,16 @@ void AppDrawDemosList(App* app)
 
 		if (demo_index != -1 && demo_index != app->demo_index)
 		{
-			SetWindowTitle(GetDemoName(demo_index));
+			// Unload the CURRENT demo first.
+			app->demos[app->demo_index]->Unload(&app->renderer);
 
-			app->demos[demo_index]->Unload(&app->renderer);
+			// Switch to the selected demo.
 			app->demo_index = demo_index;
-			app->demos[demo_index]->Load(&app->renderer);
+
+			// Load the NEW demo.
+			app->demos[app->demo_index]->Load(&app->renderer);
+
+			SetWindowTitle(GetDemoName(app->demo_index));
 
 			demo_select = false;
 		}
