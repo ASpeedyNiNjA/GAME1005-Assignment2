@@ -9,7 +9,21 @@ static void S3D_LoadMeshPar(S3D_Mesh* mesh, par_shapes_mesh* par)
 	memcpy(mesh->indices.data(), par->triangles, sizeof(uint16_t) * par->ntriangles * 3);
 	memcpy(mesh->positions.data(), par->points, sizeof(Vector3) * par->npoints);
 	memcpy(mesh->normals.data(), par->normals, sizeof(Vector3) * par->npoints);
-	memcpy(mesh->tcoords.data(), par->tcoords, sizeof(Vector2) * par->npoints);
+	//memcpy(mesh->tcoords.data(), par->tcoords, sizeof(Vector2) * par->npoints);
+
+	if (par->tcoords != nullptr)
+	{
+		memcpy(mesh->tcoords.data(), par->tcoords,
+			sizeof(Vector2) * par->npoints);
+	}
+	else
+	{
+		// Cube has no texture coordinates.
+		// Initialize them to zero.
+		std::fill(mesh->tcoords.begin(),
+			mesh->tcoords.end(),
+			Vector2{ 0.0f, 0.0f });
+	}
 }
 
 void S3D_LoadMeshPlane(S3D_Mesh* mesh)
@@ -26,6 +40,24 @@ void S3D_LoadMeshSphere(S3D_Mesh* mesh)
 	S3D_LoadMeshPar(mesh, par);
 	par_shapes_free_mesh(par);
 }
+
+
+
+void S3D_LoadMeshCube(S3D_Mesh* mesh)
+{
+	par_shapes_mesh* par = par_shapes_create_cube();
+
+	// Generate normals for diffuse lighting.
+	par_shapes_compute_normals(par);
+
+	// Centre cube at origin.
+	par_shapes_translate(par, -0.5f, -0.5f, -0.5f);
+
+	S3D_LoadMeshPar(mesh, par);
+	par_shapes_free_mesh(par);
+}
+
+
 
 void S3D_LoadMeshObj(S3D_Mesh* mesh, const char* path)
 {

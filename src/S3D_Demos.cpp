@@ -76,33 +76,75 @@ private:
 	float startTime = 0.0f;
 };
 
+Vector3 ShadeCubeDiffuse(S3D_Fragment fragment,
+	const S3D_UniformData& uniform)
+{
+	// Direction of incoming light: (0, 0, -1).
+	// L points from the surface toward the light source.
+	Vector3 L = { 0.0f, 0.0f, 1.0f };
+
+	Vector3 N = Vector3Normalize(fragment.n);
+
+	// Lambertian diffuse lighting.
+	float diffuse = fmaxf(Vector3DotProduct(N, L), 0.0f);
+
+	return uniform.light_color * diffuse;
+}
 
 // NDC circle
 class Demo2 : public Demo
 {
 public:
+	void Load(S3D_Renderer* renderer) final
+	{
+		S3D_LoadMeshCube(&cube);
+
+		S3D_CameraLookAt(&camera,
+			{ 0.0f, 0.0f, 10.0f },
+			Vector3Zeros,
+			Vector3UnitY);
+
+		S3D_CameraPerspective(&camera, 90.0f,
+			renderer->width / (float)renderer->height,
+			0.01f, 1000.0f);
+	}
+
+	void Unload(S3D_Renderer* renderer) final
+	{
+		S3D_UnloadMesh(&cube);
+	}
+
 	void Update(S3D_Renderer* renderer) final
 	{
-		for (int x = 0; x < renderer->width; x++)
-		{
-			for (int y = 0; y < renderer->height; y++)
-			{
-				float u = x / (float)(renderer->width - 1);
-				float v = y / (float)(renderer->height - 1);
-				Vector3 ndc = S3D_ScreenToNDC(renderer, { x, y }); // [-1..1]
+		S3D_ClearColor(renderer, BLACK);
+		S3D_ClearDepth(renderer, 1.0f);
 
-				// Visualize how S3D_ScreenToNDC transforms uvs to screen centre
-				//ndc = Vector3Clamp(ndc, Vector3Zeros, Vector3Ones);
-				//Color color = ColorFromNormalized({ ndc.x, ndc.y, 0.0f, 1.0f });
+		float time = (float)GetTime();
 
-				// ColorFromNormalized will overflow unless we clamp!
-				float d = Vector3Length(ndc);
-				d = fminf(d, 1.0f);
-				Color color = ColorFromNormalized({ d, d, d, 1.0f });
-				S3D_SetPixelColor(renderer->color_buffer, x, y, color);
-			}
-		}
+		// Continuously rotate around the Y-axis.
+		Matrix world =
+			MatrixScale(4.0f, 4.0f, 4.0f) *
+			MatrixRotateY(time);
+
+		Matrix view = S3D_CameraViewMatrix(camera);
+		Matrix proj = S3D_CameraProjMatrix(camera);
+
+		S3D_UniformData uniform{};
+		uniform.world = world;
+		uniform.normal =
+			MatrixTranspose(MatrixInvert(Matrix3x3(world)));
+		uniform.mvp = world * view * proj;
+
+		// White directional light.
+		uniform.light_color = Vector3Ones;
+
+		S3D_DrawMesh(renderer, cube, uniform,
+			ShadeCubeDiffuse);
 	}
+
+private:
+	S3D_Mesh cube;
+	S3D_Camera camera;
 };
 
 // Lab 3
